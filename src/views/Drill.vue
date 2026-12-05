@@ -143,6 +143,7 @@ export default {
       flashAdded: false,
       flashTime: {},
       timer: false,
+      timeoutSubmitted: false,
       drillResetPage: false,
       meetBossStep: 1,
       metTheBoss: false,
@@ -211,6 +212,7 @@ export default {
       this.selectedDrill = {};
     },
     async proceedDrill(ev) {
+      this.timeoutSubmitted = false;
       this.fetchbuffer.qdata = ev;
       this.drillRecord = await this.GetInfo(
         "INIT",
@@ -222,10 +224,12 @@ export default {
 //      console.log("drillRecord", this.drillRecord);
       this.$store.commit("setDrilldata", await this.drillRecord);
       console.log("dillRec", this.drillRecord);
-      this.checkMessage(this.drillRecord);
       this.drillStatus = "IN_PROGRESS";
       this.drillEndPage = true;
-      this.seteTime(this.drillRecord);
+      const timedOut = await this.syncTimer(this.drillRecord);
+      if (!timedOut) {
+        this.checkMessage(this.drillRecord);
+      }
       this.drillRecord.content.analysis.reportUser = this.drillUserName;
       // this.setRTime(
       //   this.drillRecord.content.control.expireOn,
@@ -244,14 +248,11 @@ export default {
         true
       );
       this.$store.commit("setDrilldata", await this.drillRecord);
-      if (this.drillRecord.content.control.eTime == "0:00") {
-        if (this.timer) {
-          clearInterval(this.timer);
-        }
-        this.rTime = "0:00";
+      const timedOut = await this.syncTimer(this.drillRecord);
+      if (!timedOut) {
+        this.checkMessage(this.drillRecord);
+        this.flashMemberAdded();
       }
-      this.checkMessage(this.drillRecord);
-      this.flashMemberAdded();
       // this.setRTime(
       //   this.drillRecord.content.control.expireOn,
       //   this.drillRecord.timeNow
@@ -277,8 +278,11 @@ export default {
         true
       );
       this.$store.commit("setDrilldata", await this.drillRecord);
-      this.checkMessage(this.drillRecord);
-      this.flashMemberAdded();
+      const timedOut = await this.syncTimer(this.drillRecord);
+      if (!timedOut) {
+        this.checkMessage(this.drillRecord);
+        this.flashMemberAdded();
+      }
       // this.setRTime(
       //   this.drillRecord.content.control.expireOn,
       //   this.drillRecord.timeNow
@@ -288,6 +292,7 @@ export default {
       await this.submitIntroduction(ev);
     },
     endDrill() {
+      this.stopTimer();
       this.drillStatus = "";
       // if (this.signedinuser.instructor==0 && this.drillRecord.content.control.status<600){
       //   // this.$emit('signed-off')
@@ -316,6 +321,7 @@ export default {
       // show welcome messages
       let msg = "";
       if (ev.action === "COMPLETED") {
+        this.stopTimer();
         // show ending message
         this.buildMessage(
           this.$t("DrillPlatform.notice"),
@@ -331,6 +337,9 @@ export default {
         this.playSound(1);
         ev.content.celebrate = 0
       } else if (ev.action === "TIME_OUT") {
+        this.timeoutSubmitted = true;
+        this.stopTimer();
+        this.rTime = "0:00";
         // show ending message
         this.buildMessage(
           this.$t("DrillPlatform.notice"),
@@ -345,6 +354,7 @@ export default {
         this.pic = require("../assets/warning.jpg");
         this.playSound(4);
       } else if (ev.action === "FAILED") {
+        this.stopTimer();
         if (ev.content.control.status == 700) {
           // show ending message
           this.buildMessage(
@@ -624,7 +634,6 @@ export default {
       //      await this.readParam()
       // await setTimeout(this.readParam, 1000);
       this.ready = true;
-      // console.log("ready", this.ready);
       this.drillStatus = "LISTING";
     },
     async drillReset(ev) {
@@ -635,111 +644,92 @@ export default {
       this.drillResetPage = true;
       await this.GetInfo("RESET", "", "PUT", "/backend/drill/", false);
     },
-    endTimer(eTime, dTime, callback) {
-      if (eTime) {
-        var countDownDate = new Date(eTime).getTime();
-        var x = setInterval(function() {
-          // Get today's date and time
-          var now = new Date().getTime();
-          var rt = "";
-
-          // Find the distance between now and the count down date
-          var distance = countDownDate - now - dTime;
-          //          console.log("countdown", distance, countDownDate, now, dTime)
-
-          // Time calculations for days, hours, minutes and seconds
-          var days = Math.floor(distance / (1000 * 60 * 60 * 24));
-          var hours = Math.floor(
-            (distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)
-          );
-          var minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
-          var seconds = Math.floor((distance % (1000 * 60)) / 1000);
-          hours = hours + days * 24;
-          minutes = minutes + hours * 60;
-
-          // Display the result in the element with id="demo"
-          rt = minutes + ":" + ("00" + seconds).substr(-2);
-
-          // If the count down is finished, write some text
-          if (distance <= 0) {
-            clearInterval(x);
-            rt = "0:00";
-          }
-          callback(rt);
-        }, 1000);
-      } else {
-        this.rTime = "";
-      }
-    },
-    seteTime(ev) {
-      //
-      if (ev) {
-        //        console.log('action', ev.action, 'ev.eTime', ev.eTime, 'ev.rTime', ev.rTime, 'control.eTime', ev.content.control.eTime);
-        if (this.timer) {
-          clearInterval(this.timer);
-        }
-        if (ev.content.control.eTime == "0:00") {
-          this.rTime = "0:00";
-        } else {
-          if (ev.eTime) {
-            ev.content.control.eTime = ev.eTime;
-            this.rTime = ev.eTime;
-            //          console.log("hey", ev.eTime)
-            let my = this;
-            this.timer = setInterval(function() {
-              if (my.drillRecord.content.control.countTime) {
-                let t = my.rTime.split(":");
-                let m = t[0] * 1;
-                let s = t[1] * 1 - 1;
-                if (s < 0) {
-                  s = 59;
-                  m--;
-                }
-                if (m < 0) {
-                  my.seteTimeOut();
-                } else {
-                  let ss = "0" + s;
-                  my.rTime = m + ":" + ss.substring(ss.length - 2);
-                  if (my.drillRecord.content.control) {
-                    my.drillRecord.content.control.eTime = my.rTime;
-                  }
-                }
-              }
-            }, 1000);
-          }
-        }
-      }
-    },
-    seteTimeOut() {
-      this.drillRecord.content.control.eTime = "0:00";
-      if (this.timer) {
+    stopTimer() {
+      if (this.timer !== false) {
         clearInterval(this.timer);
-        this.timeOut();
+        this.timer = false;
       }
     },
-    // setRTime(eTime, nTime) {
-    //   if (
-    //     this.drillRecord.action != "TIME_OUT" &&
-    //     this.drillRecord.action != "COMPLETED" &&
-    //     this.drillRecord.action != "FAILED"
-    //   ) {
-    //     var xt = this;
-    //     if (!this.rTime || this.rTime == "0:00") {
-    //       let now = new Date().getTime();
-    //       let svrNow = new Date(nTime).getTime();
-    //       let dTime = svrNow - now;
-    //       this.endTimer(eTime, dTime, function(x) {
-    //         xt.setT(x);
-    //         if (x == "0:00") {
-    //           xt.timeOut();
-    //         }
-    //       });
-    //     }
-    //   }
-    // },
-    // setT(x) {
-    //   this.rTime = x;
-    // },
+    async syncTimer(ev) {
+      this.stopTimer();
+      if (!ev || !ev.content || !ev.content.control) {
+        console.error("Drill response is missing content.control.");
+        this.rTime = "";
+        return false;
+      }
+      const control = ev.content.control;
+      const remainingTime = control.remainingMinutes;
+      if (
+        typeof remainingTime !== "string" ||
+        !/^\d+:[0-5]\d$/.test(remainingTime)
+      ) {
+        console.error(
+          "Drill response is missing a valid content.control.remainingMinutes.",
+          remainingTime
+        );
+        this.rTime = "";
+        return false;
+      }
+
+      control.eTime = remainingTime;
+      this.rTime = remainingTime;
+      const terminalActions = ["TIME_OUT", "COMPLETED", "FAILED"];
+      if (ev.action === "TIME_OUT" || remainingTime === "0:00") {
+        this.rTime = "0:00";
+        control.eTime = "0:00";
+        control.remainingMinutes = "0:00";
+        if (
+          remainingTime === "0:00" &&
+          !terminalActions.includes(ev.action)
+        ) {
+          await this.triggerTimeout();
+          return true;
+        }
+        return false;
+      }
+
+      this.timer = setInterval(() => {
+        if (!this.drillRecord.content.control.countTime) {
+          return;
+        }
+        let t = this.rTime.split(":");
+        let m = t[0] * 1;
+        let s = t[1] * 1 - 1;
+        if (s < 0) {
+          s = 59;
+          m--;
+        }
+        if (m < 0 || (m === 0 && s === 0)) {
+          this.triggerTimeout();
+        } else {
+          let ss = "0" + s;
+          this.rTime = m + ":" + ss.substring(ss.length - 2);
+          this.drillRecord.content.control.eTime = this.rTime;
+          this.drillRecord.content.control.remainingMinutes = this.rTime;
+        }
+      }, 1000);
+      return false;
+    },
+    async triggerTimeout() {
+      if (
+        this.timeoutSubmitted ||
+        !this.drillRecord ||
+        !this.drillRecord.content ||
+        !this.drillRecord.content.control ||
+        this.drillRecord.action === "TIME_OUT" ||
+        this.drillRecord.action === "COMPLETED" ||
+        this.drillRecord.action === "FAILED"
+      ) {
+        this.stopTimer();
+        return;
+      }
+      this.timeoutSubmitted = true;
+      this.stopTimer();
+      this.rTime = "0:00";
+      this.drillRecord.content.control.eTime = "0:00";
+      this.drillRecord.content.control.remainingMinutes = "0:00";
+      await this.timeOut();
+    },
     async timeOut() {
       // console.log("submit timeout", this.drillRecord);
       this.drillRecord.content = JSON.stringify(this.drillRecord.content);
@@ -860,6 +850,9 @@ export default {
     await this.initData();
     this.w = screen.width;
     this.h = screen.height;
+  },
+  beforeDestroy() {
+    this.stopTimer();
   },
   async mounted() {},
 };

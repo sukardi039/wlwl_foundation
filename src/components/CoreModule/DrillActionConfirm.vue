@@ -71,9 +71,7 @@
             <v-btn
               rounded
               color="#434b5e"
-              v-if="
-                actionExp && memberActioned >= actionInfo.minStaff && eTime != '0:00'
-              "
+              v-if="actionExp && memberActioned >= actionInfo.minStaff && eTime >= '0:05'"
               @click.stop="$emit('Submit-Action', data)"
               ><span class="action-btn">{{
                 $t("DrillPlatform.confirm")
@@ -82,7 +80,7 @@
             <v-btn
               rounded
               color="#434b5e"
-              v-if="(memberActioned<actionInfo.maxStaff && !applyAll && !clicked1to1) && eTime != '0:00'"
+              v-if="(memberActioned<actionInfo.maxStaff && !applyAll && !clicked1to1) && eTime >= '0:05'"
               @click.stop="$emit('More-Action')"
               ><span class="action-btn">{{
                 $t("DrillPlatform.addMore")

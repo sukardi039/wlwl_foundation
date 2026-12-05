@@ -49,7 +49,7 @@
           <v-btn
             rounded
             color="#434b5e"
-            v-if="data.action == 'SELECT_STYLE' && eTime != '0:00'"
+            v-if="data.action == 'SELECT_STYLE' && eTime >= '0:05'"
             @click.stop="$emit('Submit-Style', data)"
             ><span class="action-btn">{{ $t("DrillPlatform.confirm") }}</span></v-btn
           >

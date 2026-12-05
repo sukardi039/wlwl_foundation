@@ -15,6 +15,14 @@ npm run serve
 npm run build
 ```
 
+### Drill countdown
+
+The header and timeout use `content.control.remainingMinutes` from the backend.
+The `INIT` endpoint in `backend/drill/init.php` refreshes this value from the
+database clock and the drill's original `expireOn` deadline on every entry.
+Time away from the drill still counts; expired or terminal drills return
+`0:00`. Deploy the backend change as well as the frontend timer changes.
+
 ### Docker and Dokploy deployment
 
 The Docker image serves the Vue build with Nginx and proxies `/backend/` and
